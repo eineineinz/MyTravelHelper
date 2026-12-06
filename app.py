@@ -38,8 +38,7 @@ with tab1:
                 if aspect_res:
                     for aspect, items in aspect_res.items():
                         for it in items:
-                            icon = "🟢" if it["label"] == "POSITIVE" else "🔴"
-                            st.write(f"{icon} **{aspect.capitalize()}**: {it['label']} ({it['score']:.0%})")
+                            st.write(f"- **{aspect.capitalize()}**: {it['label']} ({it['score']:.0%})")
                             st.caption(f"\"{it['clause']}\"")
                 else:
                     st.info("No aspect (price, service, rooms, food) found in this review.")
@@ -78,7 +77,7 @@ with tab2:
                 st.markdown("**Extracted Entities**")
                 if entities:
                     for word, group, sc in entities:
-                        st.write(f"- **{word}** → `{group}` ({sc:.2%})")
+                        st.write(f"- **{word}** -> `{group}` ({sc:.2%})")
                 else:
                     st.info("No named entities detected.")
         else:

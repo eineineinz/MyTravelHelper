@@ -1,24 +1,13 @@
 import streamlit as st
-from transformers import pipeline
+import analyzer
 
 st.set_page_config(page_title="MyTravelHelper", layout="wide")
 
+
 @st.cache_resource
 def load_models():
-    sentiment = pipeline(
-        "sentiment-analysis",
-        model="distilbert-base-uncased-finetuned-sst-2-english"
-    )
-    zero_shot = pipeline(
-        "zero-shot-classification",
-        model="typeform/distilbert-base-uncased-mnli"
-    )
-    ner = pipeline(
-        "ner",
-        model="dslim/bert-base-NER",
-        aggregation_strategy="simple"
-    )
-    return sentiment, zero_shot, ner
+    return analyzer.load_models()
+
 
 st.title("MyTravelHelper - Travel Text Assistant")
 st.caption("Powered by local Hugging Face Transformers & Streamlit")
@@ -37,29 +26,33 @@ with tab1:
             col1, col2, col3 = st.columns(3)
 
             # 1. Overall Sentiment
-            sent_res = sentiment_analyzer(review_text)[0]
+            label, score = analyzer.overall_sentiment(review_text, sentiment_analyzer)
             with col1:
                 st.markdown("**Overall Sentiment**")
-                st.metric(label=sent_res["label"], value=f"{sent_res['score']:.2%}")
-            # 2. Aspect-Based Analysis
-            aspects = ["price", "service", "rooms", "food"]
-            aspect_res = zero_shot(review_text, candidate_labels=aspects, multi_label=True)
+                st.metric(label=label, value=f"{score:.2%}")
+
+            # 2. Aspect-Based Sentiment
+            aspect_res = analyzer.aspect_sentiment(review_text, zero_shot, sentiment_analyzer)
             with col2:
-                st.markdown("**Aspect-Based Analysis**")
-                for label, score in zip(aspect_res["labels"], aspect_res["scores"]):
-                    st.write(f"- **{label.capitalize()}**: {score:.2%}")
-                    st.progress(float(score))
+                st.markdown("**Aspect-Based Sentiment**")
+                if aspect_res:
+                    for aspect, items in aspect_res.items():
+                        for it in items:
+                            icon = "🟢" if it["label"] == "POSITIVE" else "🔴"
+                            st.write(f"{icon} **{aspect.capitalize()}**: {it['label']} ({it['score']:.0%})")
+                            st.caption(f"\"{it['clause']}\"")
+                else:
+                    st.info("No aspect (price, service, rooms, food) found in this review.")
 
             # 3. Topic Detection
-            topics = ["accommodation", "dining", "transportation", "sightseeing"]
-            topic_res = zero_shot(review_text, candidate_labels=topics, multi_label=True)
+            topic_res = analyzer.detect_topics(review_text, zero_shot)
             with col3:
                 st.markdown("**Detected Topics**")
-                for label, score in zip(topic_res["labels"], topic_res["scores"]):
-                    if score >= 0.3:
-                        st.write(f"- **{label.capitalize()}** ({score:.2%})")
+                for label, score in topic_res:
+                    st.write(f"- **{label.capitalize()}** ({score:.2%})")
         else:
             st.warning("Please enter some text first.")
+
 with tab2:
     st.subheader("Classify Intent & Extract Entities from User Requests")
     default_query = "Can you recommend a cheap hotel near Ben Thanh Market in Ho Chi Minh City?"
@@ -70,20 +63,22 @@ with tab2:
             col1, col2 = st.columns(2)
 
             # 1. Intent Classification
-            intents = ["book_hotel", "find_restaurant", "ask_directions", "plan_itinerary", "check_weather"]
-            intent_res = zero_shot(query_text, candidate_labels=intents)
+            intent_res = analyzer.classify_intent(query_text, zero_shot)
             with col1:
                 st.markdown("**Detected Intent**")
-                top_intent = intent_res["labels"][0]
-                top_score = intent_res["scores"][0]
+                top_intent, top_score = intent_res[0]
                 st.success(f"**{top_intent}** ({top_score:.2%})")
+                with st.expander("All intent scores"):
+                    for name, sc in intent_res:
+                        st.write(f"- {name}: {sc:.2%}")
+
             # 2. Entity Extraction (NER)
-            entities = ner_extractor(query_text)
+            entities = analyzer.extract_entities(query_text, ner_extractor)
             with col2:
                 st.markdown("**Extracted Entities**")
                 if entities:
-                    for ent in entities:
-                        st.write(f"- **{ent['word']}** → `{ent['entity_group']}` ({ent['score']:.2%})")
+                    for word, group, sc in entities:
+                        st.write(f"- **{word}** → `{group}` ({sc:.2%})")
                 else:
                     st.info("No named entities detected.")
         else:
